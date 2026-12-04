@@ -4,6 +4,16 @@
 
 ### Added
 
+- This fork (`body-vel`, readme "This fork"): a body-frame velocity input,
+  REQ-NAV-096. `ins_measurements_t` takes `body_vel` (velocity of a sensor
+  point in body axes with its 3x3 covariance; an axis with variance <= 0 is
+  not measured), `body_vel_leverarm_b` and `body_vel_delay_ms` /
+  `body_vel_delay_us`, fused by `ins_fuse_body_vel()` as
+  R_n_to_b v_n + omega_b x lever at the time of validity, chi2-gated. The
+  lateral constraint (REQ-NAV-077) stands down for a second after each
+  fusion. New `ins_diag_t` counters `n_body_vel_seen` / `_used` / `_skipped`
+  and `last_body_vel_residual_mps`. Test `scenario_body_vel_aiding`.
+
 - `src/wmm_lut.h`: the WMM tables carry an optional `WMM_MEM_LOCATION`
   attribute slot (empty by default). Define it before the include to place
   the tables, e.g. `__attribute__((section(".name")))`.

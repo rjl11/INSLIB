@@ -1,5 +1,23 @@
 # INSLIB
 
+## This fork
+
+This is a fork of [jnz/INSLIB](https://github.com/jnz/INSLIB), branch `body-vel`, on top of upstream's release v1.4.4 (commit `1fc1878`). It adds one feature, a body-frame velocity input, and nothing else. It is kept as a fork and is not offered upstream. Everything after this section is upstream's readme, unchanged.
+
+**Body-frame velocity input (REQ-NAV-096).** The velocity of a sensor point fixed to the body, measured in body axes: an optical-flow camera looking at the ground, a wheel odometer with its sideways zero, a Doppler log. Upstream has only the scalar speed (REQ-NAV-068), which sees the magnitude and nothing across the track, and the synthetic lateral constraint (REQ-NAV-077), which assumes a zero at the IMU.
+
+- **Input** (`src/ins.h`, appended to the end of `ins_measurements_t`): `body_vel` (`ins_meas_body_vel_t`: `vel_b[3]`, its 3x3 covariance `Qll_b`, `is_valid`), `body_vel_leverarm_b[3]` (the sensor point from the IMU) and `body_vel_delay_ms` / `body_vel_delay_us` (its age, as for the other delayed inputs, REQ-NAV-092). Same "new sample only" contract as the barometer.
+- **Fusion** (`ins_fuse_body_vel()` in `src/ins.c`): h(x) = R_n_to_b v_n + omega_b x lever, residuals in body axes, at the time of validity. The velocity and attitude rows are those of the lateral constraint, on every measured axis. Rows are chi2-gated and outliers downweighted like the speed.
+- **Axes:** an axis whose variance (diagonal of `Qll_b`) is zero or negative is not measured and is left out with its row and column, so a 2D flow (x/y) and a 3D velocity share the type. A sample with no measured axis, or a non-finite velocity or covariance, is dropped and counted as invalid input; a non-finite lever arm becomes zero.
+- **Lateral constraint:** while a body velocity has been fused within the last second (`INS_BODY_VEL_NHC_HOLDOFF_SEC`), REQ-NAV-077 stands down, so the same information isn't counted twice.
+- **Not modelled:** the lever-arm term's coupling to the gyro bias, as for the GNSS lever arm.
+- **Diagnostics** (`ins_diag_t`): `n_body_vel_seen`, `n_body_vel_used`, `n_body_vel_skipped`, `last_body_vel_residual_mps[3]`.
+- **Unchanged:** `ins_options_t` and `nav_suite` (it hands the whole measurement to `ins`), so the Python bindings and the tools need no change; they don't offer the new input either.
+
+**Where to look:** the requirement in `requirements/req_ins.md` (REQ-NAV-096), the test `scenario_body_vel_aiding` in `tests/test_ins_core.c`, and the `[Unreleased]` entry in `CHANGELOG.md`. `make test`, `make stack` and `make reqs` pass on the branch.
+
+**Keeping up with upstream:** fetch upstream's tags and rebase `body-vel` onto the new release, then run `make test`, `make stack` and `make reqs` before pushing the branch again (`--force-with-lease`).
+
 [![CI](https://github.com/jnz/INSLIB/actions/workflows/ci.yml/badge.svg)](https://github.com/jnz/INSLIB/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/jnz/INSLIB/branch/main/graph/badge.svg)](https://codecov.io/gh/jnz/INSLIB)
 [![Release](https://img.shields.io/github/v/release/jnz/INSLIB)](https://github.com/jnz/INSLIB/releases)
