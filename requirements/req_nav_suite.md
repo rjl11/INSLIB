@@ -221,9 +221,13 @@ its movement since the datum was fixed:
   the rest of the run. A mission too short for the filter to settle
   therefore never freezes an anchor and reports ins untouched, which is
   correct: nothing has been observed that would justify a correction.
-- Only the part of the drift that exceeds the drift estimate's own
-  1-sigma shall be applied, and it shall be applied less that margin, so
-  the correction is continuous in the drift. ins's absolute height is the
+- A drift within the drift estimate's own 1-sigma shall not be applied.
+  Beyond 3 sigma it shall be applied whole, and between the two the
+  applied part shall ramp linearly from zero to the whole drift, so the
+  correction is continuous in the drift. Keeping a margin back for good
+  would leave a bias of one sigma against every real drift for the rest
+  of the run (about 0.2 m on a stationary unit with the offset filter at
+  decimetre noise, measured on bench logs). ins's absolute height is the
   better of the two whenever the datum has not moved -- most missions,
   most of the time -- so the burden of proof sits on the correction. A
   drift inside the noise of its own estimate is not evidence, and

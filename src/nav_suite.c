@@ -137,14 +137,35 @@ static bool nav_suite_ins_origin_is_datum(const nav_suite_t* s)
 #define NAV_SUITE_DATUM_OFFSET_SETTLED (0.98f)
 
 /* How many sigma of the drift estimate must be exceeded before any of it is
- * believed (REQ-SUITE-008). The correction is soft-thresholded by this much:
- * a drift inside the estimate's own noise is reported as no drift at all, and
- * a larger one is corrected less this margin. ins's absolute height is the
- * better estimate whenever the datum has NOT moved - which is most missions,
- * most of the time - so the burden of proof sits on the correction, and a
- * margin of one sigma keeps the offset filter's noise out of a height that
- * was already right. */
+ * believed (REQ-SUITE-008): a drift inside the estimate's own noise is
+ * reported as no drift at all. ins's absolute height is the better estimate
+ * whenever the datum has NOT moved - which is most missions, most of the
+ * time - so the burden of proof sits on the correction, and a margin of one
+ * sigma keeps the offset filter's noise out of a height that was already
+ * right. */
 #define NAV_SUITE_DATUM_DRIFT_SIGMA (1.0f)
+
+/* From how many sigma on the drift counts as established and is applied
+ * whole (REQ-SUITE-008). Between the two thresholds the correction ramps
+ * linearly from zero to the whole drift, so it stays continuous in the
+ * drift. Keeping the margin back for good would leave a bias of one sigma
+ * on every real drift for the rest of the run: about 0.2 m on a stationary
+ * unit with the offset filter at decimetre noise, always against the drift. */
+#define NAV_SUITE_DATUM_DRIFT_FULL_SIGMA (3.0f)
+
+/* The part of a datum drift to apply (REQ-SUITE-008): 0 within the margin,
+   the whole drift beyond FULL_SIGMA margins, linear in between. */
+static float nav_suite_drift_correction(float drift, float sd_drift)
+{
+    const float m    = NAV_SUITE_DATUM_DRIFT_SIGMA * sd_drift;
+    const float full = NAV_SUITE_DATUM_DRIFT_FULL_SIGMA * sd_drift;
+    const float a    = fabsf(drift);
+    float       c;
+    if (a <= m) { return 0.0f; }
+    if (a >= full) { return drift; }
+    c = (a - m) * full / (full - m);
+    return drift > 0.0f ? c : -c;
+}
 
 /* Record the origin the datum now belongs to. Called AFTER any shift, so
  * the latched value is the origin ins actually ends up on. */
@@ -1542,14 +1563,13 @@ bool nav_suite_get_height_ellipsoid(const nav_suite_t* s, float* h_ell_m)
         if (s->datum_offset_valid && have_offset && s->ins.height_from_baro)
         {
             const float drift = offset - s->datum_offset_m;
-            /* Believe only the part of the drift that stands out of the
-               estimate's own noise (both ends of the difference contribute).
-               Below that, report ins untouched rather than hand the caller a
-               correction indistinguishable from noise. */
+            /* Believe only a drift that stands out of the estimate's own
+               noise (both ends of the difference contribute). Below that,
+               report ins untouched rather than hand the caller a correction
+               indistinguishable from noise; once it is established, apply
+               it whole. */
             const float sd_drift = SQRTF(offset_sd * offset_sd + s->datum_offset_var_min);
-            const float margin   = NAV_SUITE_DATUM_DRIFT_SIGMA * sd_drift;
-            if (drift > margin) { *h_ell_m += drift - margin; }
-            else if (drift < -margin) { *h_ell_m += drift + margin; }
+            *h_ell_m += nav_suite_drift_correction(drift, sd_drift);
         }
         return true;
     }

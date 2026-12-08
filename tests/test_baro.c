@@ -3534,6 +3534,25 @@ static void scenario_height_ellipsoid_baro_drift(void)
                "the datum drift correction removed most of what ins carried");
     CHECK_NEAR(h_ell, h_ell_fix, 10.0, "absolute height stayed near the fix");
 
+    /* Hold the drift for 300 s so the offset filter catches up with the
+       ramp. An established drift (far beyond 3 sigma) is applied whole: the
+       absolute height comes back to the fix within the filter's noise, not
+       one margin short of it on the side the drift came from. */
+    for (i = 1; i <= 30000; ++i) { DRIFT_EPOCH(i, drift_total); }
+    {
+        float       off, off_sd;
+        CHECK_TRUE(local_gnss_alt_get(&s.local_gnss, &off, &off_sd), "offset available");
+        const float margin = sqrtf(off_sd * off_sd + s.datum_offset_var_min);
+        const float drift  = off - s.datum_offset_m;
+        CHECK_TRUE(fabsf(drift) > 3.0f * margin, "the drift is established (beyond 3 sigma)");
+        CHECK_TRUE(nav_suite_get_height_ellipsoid(&s, &h_ell), "absolute height after the hold");
+        CHECK_TRUE(fabsf((float)s.ins.latlonh[2] + drift - h_ell) < 1e-3f,
+                   "an established drift is applied whole, no margin kept back");
+        /* Before, the margin (3.7 m with this test's metre-grade GNSS) was
+           kept back on top of the filter's own lag (about 1 m here). */
+        CHECK_NEAR(h_ell, h_ell_fix, 0.5 * margin, "absolute height within half a margin of the fix");
+    }
+
     /* The relative accessor is untouched: it reports the local height,
        which is what the barometer is good at. */
     float h;
